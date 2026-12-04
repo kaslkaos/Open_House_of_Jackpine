@@ -97,7 +97,8 @@
     z-index:2;
     max-width:52rem;
     margin:0 auto;
-    padding:2.5rem 1.25rem 5rem;
+    /* the top leaves room for the corner sound button, clear of the colophon */
+    padding:4.25rem 1.25rem 5rem;
   }
 
   /* ── colophon: provenance BEFORE voltage. samizdat logic. ──────────── */
@@ -337,30 +338,67 @@
   footer a:hover{color:var(--green)}
   footer .lit{color:var(--green)}
 
-  /* ── sound toggle — never autoplays, unmutes only on gesture ───────── */
+  /* ── sound — never autoplays, plays only when asked ───────────────────
+     Two doors to the same sound, always in step: the invitation, a line
+     in the reading path that is itself the button, and the corner
+     toggle, the way out from anywhere on the page. (portal.js, section 4) */
+  .invite{
+    display:block;
+    min-height:44px;
+    margin:.5rem 0 0;
+    padding:.35rem 0;
+    background:none;
+    border:0;
+    cursor:pointer;
+    text-align:left;
+    font-family:var(--mono);
+    font-size:.88rem;
+    letter-spacing:.08em;
+    line-height:1.5;
+    color:var(--bone-dim);
+  }
+  .invite .g{display:inline-block;width:1.2em;color:var(--green)}
+  .invite .act{color:var(--green);border-bottom:1px dashed var(--green-dim);white-space:nowrap}
+  .invite:hover .act,.invite:focus-visible .act{border-bottom-style:solid}
+  .invite:focus-visible{outline:1px solid var(--green);outline-offset:4px}
+  @media (prefers-reduced-motion:no-preference){
+    .invite[aria-pressed="false"] .g{animation:breathe 4.2s ease-in-out infinite}
+  }
+  @keyframes breathe{
+    0%,100%{opacity:.55;text-shadow:none}
+    50%{opacity:1;text-shadow:0 0 8px var(--green)}
+  }
+
+  /* the line in the sky over the roof: flat and faint while the house is
+     quiet; the house's own sound, drawn as it plays, once it isn't */
+  .house .wave{fill:none;stroke:var(--green);stroke-width:1;stroke-linejoin:round;opacity:.2;transition:opacity 1.6s ease}
+  .house.sounding .wave{opacity:.7}
+
   #sound{
     position:fixed;
     top:.75rem;
     right:.75rem;
     z-index:10;
-    background:rgba(0,0,0,.85);
+    min-height:44px;
+    background:rgba(0,0,0,.9);
     border:1px solid var(--green-dim);
-    color:var(--green-dim);
+    color:var(--green);
     font-family:var(--mono);
-    font-size:.66rem;
+    font-size:.7rem;
     letter-spacing:.16em;
-    padding:.5rem .7rem;
+    padding:.5rem .75rem;
     cursor:pointer;
     transition:color .18s,border-color .18s;
   }
   #sound:hover,#sound[aria-pressed="true"]{
-    color:var(--green);
     border-color:var(--green);
   }
+  #sound:focus-visible{outline:1px solid var(--green);outline-offset:3px}
 
   @media (max-width:420px){
-    .wrap{padding:2rem .9rem 4rem}
-    #sound{font-size:.6rem;padding:.4rem .55rem}
+    .wrap{padding:3.75rem .9rem 4rem}
+    #sound{font-size:.64rem;padding:.4rem .6rem}
+    .invite{font-size:.82rem;letter-spacing:.05em}
   }
 </style>
 </head>
@@ -397,6 +435,9 @@
   </p>
 
   <p class="jackpine">Jack pine, the seed that answers fire.</p>
+
+  <!-- the invitation: nothing plays until it's pressed (portal.js, section 4) -->
+  <button class="invite" id="invite" type="button" aria-pressed="false"><span class="g" aria-hidden="true">○</span> this house has a soundscape — <span class="act">let it in</span></button>
 
   <div class="rule">the door, and the windows so far</div>
 

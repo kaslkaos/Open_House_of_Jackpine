@@ -14,9 +14,12 @@
                    flushes warm, then cools; it does nothing more. The sealed
                    cones are the games: they ignore a tap, and open only when
                    held for three seconds.
-     4. THE SOUND  only ever on the button. Nothing plays without you.
-                   The old drone underneath; a warm third swelling over it;
-                   embers; a note for each window; a tick for each cone.
+     4. THE SOUND  only ever on a press. Nothing plays without you.
+                   Two doors, one sound: the invitation under the tagline
+                   and the corner toggle. The old drone underneath; a warm
+                   third swelling over it; embers; a note for each window;
+                   a tick for each cone. A line in the sky over the roof
+                   draws the sound as it plays.
 
    The small random touch: every visit, the trees stand a little
    differently, the cones sit in different places, and each cone keeps its
@@ -42,7 +45,7 @@
 
   /* the sound's doors. The house, the cones and the sealed cones call these;
      they stay silent until the sound button has been pressed (section 4). */
-  const voice = { on: false, bloom(){}, release(){}, tick(){}, open(){} };
+  const voice = { on: false, bloom(){}, release(){}, tick(){}, open(){}, wave: null, house: null };
 
   /* remember how the last press came in: mouse, pen or touch. Safari's
      click events don't always say, so pointerdown records it first. */
@@ -199,6 +202,11 @@
       'stroke-dasharray': '2 7', opacity: '.5' }));
     house.appendChild(svgEl('path', { class: 'ln smoke', opacity: '.45',
       d: 'M450 44 Q456 30 448 18 Q442 8 452 0' }));
+
+    // the sky: a faint flat line over the roof. When the sound plays, the
+    // line becomes the sound itself, drawn as it happens (section 4).
+    voice.house = house;
+    voice.wave = house.appendChild(svgEl('path', { class: 'wave', d: 'M130 10 L550 10' }));
 
     // the roofline: · ∴ · ∴ … up to the ridge and down again
     for (let i = 0; i < 13; i++){
@@ -473,13 +481,14 @@
         lfo.start();
       });
 
-      // its octave-up shadow, quiet, so small speakers hear the floor too
+      // its octave-up shadow, so small speakers hear the floor too.
+      // Raised from 0.09 (2026-12-04): a tablet barely carried it.
       [130.81, 196.00].forEach(hz => {
         const osc = ac.createOscillator();
         osc.type = 'sine';
         osc.frequency.value = hz;
         const g = ac.createGain();
-        g.gain.value = 0.09;
+        g.gain.value = 0.2;
         osc.connect(g).connect(master);
         osc.start();
       });
@@ -632,21 +641,102 @@
         });
       };
 
-      return { ac, master };
+      /* the listener: everything passes through it on the way out, so the
+         line in the sky draws exactly what is playing, at the level it plays */
+      const an = ac.createAnalyser();
+      an.fftSize = 4096;
+      master.disconnect();
+      master.connect(an).connect(ac.destination);
+
+      return { ac, master, an };
     }
 
-    btn.addEventListener('click', async () => {
-      const on = btn.getAttribute('aria-pressed') === 'true';
-      if (!audio) audio = build();
+    /* ── the line in the sky ──
+       Read like an oscilloscope: each frame starts at the loudest point of
+       the drone's cycle, so the shape holds still enough to watch, and each
+       frame is blended into the last, so it breathes rather than jitters.
+       It rises as the sound fades in and flattens as it fades out, because
+       it is reading the sound after the master level. About 30 frames a
+       second, and only while there is something to draw. */
+    const X0 = 130, X1 = 550, Y = 10, PTS = 96, SPAN = 1600, AMP = 34, CLIP = 9;
+    const ys = new Float32Array(PTS);
+    let data = null, raf = 0, last = 0, since = 0;
+    const flat = () => { if (voice.wave) voice.wave.setAttribute('d', `M${X0} ${Y} L${X1} ${Y}`); };
+    function frame(t){
+      raf = 0;
+      if (!audio || !voice.wave || document.hidden) return;
+      if (t - last >= 33){
+        last = t;
+        if (!data) data = new Float32Array(audio.an.fftSize);
+        audio.an.getFloatTimeDomainData(data);
+        let s = 0;
+        for (let i = 1; i < data.length - SPAN; i++) if (data[i] > data[s]) s = i;
+        let peak = 0, d = '';
+        for (let k = 0; k < PTS; k++){
+          const v = data[s + Math.floor(k * SPAN / PTS)];
+          ys[k] += (v - ys[k]) * .3;
+          peak = Math.max(peak, Math.abs(ys[k]));
+          const y = Y - Math.max(-CLIP, Math.min(CLIP, ys[k] * AMP));
+          d += (k ? ' L' : 'M') + (X0 + k * (X1 - X0) / (PTS - 1)).toFixed(1) + ' ' + y.toFixed(1);
+        }
+        voice.wave.setAttribute('d', d);
+        if (!voice.on && peak < .002){ ys.fill(0); flat(); return; }   // quiet again: rest
+        if (reduced && voice.on && t - since > 2500) return;             // reduced motion: rise, then hold
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    const watch = () => { if (!raf){ since = performance.now(); raf = requestAnimationFrame(frame); } };
+
+    /* ── the two doors ── */
+    const invite = document.getElementById('invite');
+    const INVITE = {
+      off: '<span class="g" aria-hidden="true">○</span> this house has a soundscape — <span class="act">let it in</span>',
+      on:  '<span class="g" aria-hidden="true">◉</span> the house is sounding — <span class="act">hush</span>'
+    };
+    function show(){
+      const on = voice.on;
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.textContent = on ? '◉ SOUND ON' : '◌ SOUND OFF';
+      btn.title = on ? 'Sound is on.' : 'Sound is off. Nothing plays without you.';
+      if (invite){
+        invite.setAttribute('aria-pressed', on ? 'true' : 'false');
+        invite.innerHTML = on ? INVITE.on : INVITE.off;
+      }
+      if (voice.house) voice.house.classList.toggle('sounding', on);
+    }
+
+    let resting = 0;
+    async function toggle(){
+      if (!audio){
+        // a phone or iPad on silent would otherwise swallow it
+        try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+        audio = build();
+      }
+      clearTimeout(resting);
       if (audio.ac.state === 'suspended') await audio.ac.resume();
-      voice.on = !on;
+      voice.on = !voice.on;
       const now = audio.ac.currentTime;
       audio.master.gain.cancelScheduledValues(now);
       audio.master.gain.setValueAtTime(audio.master.gain.value, now);
-      audio.master.gain.linearRampToValueAtTime(on ? 0 : 0.16, now + (on ? 1.2 : 3.5));
-      btn.setAttribute('aria-pressed', on ? 'false' : 'true');
-      btn.textContent = on ? '◌ SOUND OFF' : '◉ SOUND ON';
-      btn.title = on ? 'Sound is off. Nothing plays without you.' : 'Sound is on.';
+      audio.master.gain.linearRampToValueAtTime(voice.on ? 0.2 : 0, now + (voice.on ? 1.5 : 1.4));
+      if (voice.on){
+        setTimeout(() => voice.open(), 250);   // the house answers: one warm note
+      } else {
+        // once the fade is done, let the sound rest, to spare the battery
+        resting = setTimeout(() => { if (!voice.on) audio.ac.suspend(); }, 1900);
+      }
+      show();
+      watch();
+    }
+
+    btn.addEventListener('click', toggle);
+    if (invite) invite.addEventListener('click', toggle);
+
+    // leaving the page puts the sound to rest; coming back wakes it
+    document.addEventListener('visibilitychange', () => {
+      if (!audio || !voice.on) return;
+      if (document.hidden) audio.ac.suspend();
+      else audio.ac.resume().then(watch);
     });
   }
 })();
